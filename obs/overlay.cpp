@@ -54,7 +54,7 @@ QImage Card::paint(const Visual &visual, const Options &options, double age, dou
     result.fill(Qt::transparent);
     QPainter p(&result);
     p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
-    const QColor accent = options.adaptive ? visual.accent : options.accent;
+    const QColor accent = options.carbon ? QColor("#ff2456") : options.adaptive ? visual.accent : options.accent;
     const QRectF body(16,16,WIDTH-32,height-32);
     // Several translucent rings keep the shadow soft without a blur pass per frame.
     for (int ring=10;ring>=1;ring--) {
@@ -68,6 +68,59 @@ QImage Card::paint(const Visual &visual, const Options &options, double age, dou
     background.setColorAt(0,tint); background.setColorAt(1,QColor(15,17,23,alpha));
     p.setPen(QColor(255,255,255,24)); p.setBrush(background);
     p.drawRoundedRect(body,22,22);
+    if (options.carbon) {
+        const QColor red("#ff2456"), purple("#ad39ff");
+        const double motion=options.animated ? age : 0;
+        QPainterPath shell; shell.addRoundedRect(body,22,22);
+        p.save(); p.setClipPath(shell);
+        QLinearGradient base(0,0,WIDTH,height);
+        base.setColorAt(0,QColor(13,10,19,alpha)); base.setColorAt(.5,QColor(5,5,9,alpha)); base.setColorAt(1,QColor(24,7,25,alpha));
+        p.fillRect(body,base);
+        // Tight crossed twill, shaded in alternating directions like woven carbon.
+        for (int y=16;y<height;y+=8) for (int x=16;x<WIDTH;x+=8) {
+            const bool diagonal=((x+y)/8)%4<2;
+            QLinearGradient weave(x,y,x+8,y+8);
+            weave.setColorAt(0,QColor(255,255,255,diagonal ? 16 : 3));
+            weave.setColorAt(1,QColor(0,0,0,diagonal ? 16 : 65));
+            p.fillRect(QRectF(x,y,diagonal ? 7 : 3,diagonal ? 3 : 7),weave);
+        }
+        for (int side=0;side<2;side++) {
+            const double x=side ? WIDTH-23 : 23;
+            QColor color=side ? purple : red;
+            QPainterPath circuit; circuit.moveTo(x,46); circuit.lineTo(x,height*.38);
+            circuit.lineTo(x+(side ? -6 : 6),height*.38+12); circuit.lineTo(x+(side ? -6 : 6),height-64);
+            for (int halo=3;halo>=0;halo--) {
+                QColor glow=color; glow.setAlpha(halo ? 16 : 190);
+                p.setPen(QPen(glow,halo ? halo*3 : 1));p.drawPath(circuit);
+            }
+            const double travel=std::fmod(motion*.21+side*.47,1.0);
+            const QPointF spark=circuit.pointAtPercent(travel);
+            QRadialGradient flare(spark,12);color.setAlpha(180);flare.setColorAt(0,color);flare.setColorAt(1,Qt::transparent);
+            p.setPen(Qt::NoPen);p.setBrush(flare);p.drawEllipse(spark,12,12);
+            p.setBrush(Qt::white);p.drawEllipse(spark,1.3,1.3);
+        }
+        QRadialGradient bloom(QPointF(WIDTH,height-50),210);
+        bloom.setColorAt(0,QColor(134,14,230,36));bloom.setColorAt(1,Qt::transparent);p.fillRect(body,bloom);
+        p.restore();
+        QLinearGradient rim(16,16,WIDTH-16,height-16);
+        rim.setColorAt(0,red);rim.setColorAt(.4,QColor(88,17,64));rim.setColorAt(.7,purple);rim.setColorAt(1,red);
+        p.setBrush(Qt::NoBrush);
+        for (int halo=3;halo>=0;halo--) {
+            p.setOpacity(halo ? .08 : .85);p.setPen(QPen(rim,halo ? halo*3 : 1.2));p.drawRoundedRect(body,22,22);
+        }
+        p.setOpacity(1);
+        // Segmented corner brackets and a row of moving signal bars.
+        p.setPen(QPen(red,2));p.drawLine(37,19,98,19);p.drawLine(19,38,19,76);
+        p.setPen(QPen(purple,2));p.drawLine(WIDTH-98,height-19,WIDTH-37,height-19);p.drawLine(WIDTH-19,height-76,WIDTH-19,height-38);
+        p.setPen(Qt::NoPen);
+        for (int i=0;i<28;i++) {
+            const double energy=.25+.75*std::pow(std::sin(i*.72+motion*2.7),2);
+            p.setBrush(i<14 ? red : purple);
+            p.setOpacity(.25+.6*energy);
+            p.drawRoundedRect(QRectF(42+i*10,height-29-5*energy,5,2+5*energy),1,1);
+        }
+        p.setOpacity(1);
+    }
     const int left=40, content=280, info=options.artwork ? (options.video ? 218 : 340) : 44;
     if (options.artwork) {
         const QRectF tile(left,32,content,options.video ? 158 : content);
@@ -152,13 +205,78 @@ QImage Card::paint(const Visual &visual, const Options &options, double age, dou
         p.drawText(QRect(left+content/2,info+136,content/2,20),Qt::AlignRight,duration>0 ? QString::fromUtf8("−")+timeLabel(qMax(0.0,duration-position)) : QString::fromUtf8("—"));
     }
     p.restore();
+    if (options.carbon && options.artwork) {
+        const int tileBottom=options.video ? 190 : 312;
+        QLinearGradient rail(40,tileBottom,320,tileBottom);
+        rail.setColorAt(0,QColor("#ff2456")); rail.setColorAt(1,QColor("#ad39ff"));
+        p.setPen(QPen(rail,2));p.drawLine(51,tileBottom+5,309,tileBottom+5);
+        p.setPen(QPen(QColor("#ff2456"),2));p.drawLine(35,45,35,68);p.drawLine(35,27,65,27);
+        p.setPen(QPen(QColor("#ad39ff"),2));p.drawLine(325,tileBottom-10,325,tileBottom-33);p.drawLine(295,tileBottom+5,325,tileBottom+5);
+    }
     return result;
+}
+
+// A deterministic, bounded-cost transition: no per-frame random state or blur passes.
+// Strips assemble along curved paths, followed by a travelling light and orbiting sparks.
+static QImage cinematic(const QImage &card, QColor accent, double progress, bool leaving) {
+    const double t=qBound(0.0,progress,1.0);
+    QImage output(card.size(),QImage::Format_RGBA8888_Premultiplied); output.fill(Qt::transparent);
+    if ((leaving && t>=1) || (!leaving && t<=0)) return output;
+    if (!leaving && t>=1) return card;
+    QPainter p(&output); p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
+    const double w=card.width(), h=card.height(), pi=3.141592653589793;
+    constexpr int strips=24;
+    for (int i=0;i<strips;i++) {
+        const double delay=.24*(leaving ? (strips-1-i) : i)/(strips-1);
+        const double phase=qBound(0.0,(t-delay)/.76,1.0);
+        const double reveal=leaving ? 1-smooth(phase) : 1-std::pow(1-phase,3);
+        if (reveal<=0) continue;
+        const double unrest=1-reveal, direction=i%2 ? 1 : -1;
+        const double y=h*i/strips, bottom=h*(i+1)/strips;
+        p.save(); p.setOpacity(smooth(reveal/.55));
+        p.translate(w/2+direction*unrest*(38+22*std::sin(i*1.7)),h/2+unrest*(leaving ? -36 : 46));
+        p.rotate(direction*unrest*5); p.scale(1-.18*unrest,1-.06*unrest); p.translate(-w/2,-h/2);
+        p.drawImage(QRectF(0,y,w,bottom-y),card,QRectF(0,y,w,bottom-y)); p.restore();
+    }
+    const double envelope=std::pow(std::sin(pi*t),2);
+    // A clipped diagonal gleam travels across the assembled card.
+    p.save();
+    p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+    const double sweep=(leaving ? 1-t : t)*(w+h*.45+160)-80;
+    QLinearGradient beam(sweep-60,0,sweep+60,h*.35);
+    beam.setColorAt(0,Qt::transparent); beam.setColorAt(.5,QColor(255,255,255,int(100*envelope))); beam.setColorAt(1,Qt::transparent);
+    p.fillRect(output.rect(),beam); p.restore();
+    p.setCompositionMode(QPainter::CompositionMode_Plus);
+    for (int i=0;i<32;i++) {
+        const double seed=i*2.3999632297;
+        const double orbit=seed+(leaving ? -t : t)*1.8;
+        const double radius=(leaving ? t : 1-t);
+        QPointF center(w/2+std::cos(orbit)*(w*.34+radius*30),h/2+std::sin(orbit)*(h*.40+radius*20));
+        const double sparkle=envelope*(.35+.65*std::pow(std::sin(seed+t*7),2));
+        QColor glow=accent; glow.setAlphaF(.18*sparkle);
+        QRadialGradient halo(center,7); halo.setColorAt(0,glow); halo.setColorAt(1,Qt::transparent);
+        p.setPen(Qt::NoPen); p.setBrush(halo); p.drawEllipse(center,7,7);
+        glow.setAlphaF(.9*sparkle); p.setBrush(glow); p.drawEllipse(center,1.2,1.2);
+        if (i%5==0) {
+            p.setPen(QPen(glow,.8)); p.drawLine(center-QPointF(4,0),center+QPointF(4,0));
+            p.drawLine(center-QPointF(0,4),center+QPointF(0,4));
+        }
+    }
+    return output;
 }
 
 QImage Card::frame(const QJsonObject &input, const QImage &art, bool connected, const Options &o, double now, const QImage &video, const QString &videoKey) {
     lastDisplay=false;
     const int height=o.artwork ? (o.video ? VIDEO_HEIGHT : HEIGHT) : COMPACT_HEIGHT;
     auto blank=[height](){ QImage image(WIDTH,height,QImage::Format_RGBA8888_Premultiplied); image.fill(Qt::transparent); return image; };
+    auto hide=[&]() {
+        if (!o.animated || lastFrame.isNull()) { exitStarted=-1; lastFrame={}; return blank(); }
+        if (exitStarted<0) exitStarted=now;
+        double progress=(now-exitStarted)/qMax(.1,o.duration);
+        if (progress>=1) { lastFrame={}; return blank(); }
+        lastDisplay=true;
+        return cinematic(lastFrame,o.carbon ? QColor("#ad39ff") : o.adaptive ? current.accent : o.accent,progress,true);
+    };
     QJsonObject state=input;
     QImage image=art;
     bool preview=previewing(now);
@@ -175,7 +293,7 @@ QImage Card::frame(const QJsonObject &input, const QImage &art, bool connected, 
         // Keep the old visual through a short loading gap so the next song can crossfade.
         if (connected && status=="Loading" && visible && !current.key.isEmpty() && now-lastReady<15) {
             state=current.state; state["status"]="Loading"; image=current.art;
-        } else { visible=false; return blank(); }
+        } else { visible=false; return hide(); }
     } else {
         lastReady=now;
         const auto key=keyFor(state["track"].toObject());
@@ -186,13 +304,13 @@ QImage Card::frame(const QJsonObject &input, const QImage &art, bool connected, 
         }
     }
     auto track=state["track"].toObject();
-    if (track.isEmpty()) { visible=false; return blank(); }
+    if (track.isEmpty()) { visible=false; return hide(); }
     QString key=keyFor(track);
     const bool holding=state["status"].toString()=="Loading";
     const bool usableVideo=holding ? !current.video.isNull() : o.video && videoKey==key && !video.isNull();
     QString signature=QString::number(usableVideo)+key+QChar(0x1f)+track["title"].toString()+QChar(0x1f)+track["artist"].toString()+QString::number(image.cacheKey())+QString::number(o.accent.rgba());
     bool newTrack=key!=current.key;
-    bool expired=o.briefly && now-entered>=o.displaySeconds+.5 && !preview;
+    bool expired=o.briefly && now-entered>=o.displaySeconds+qMax(.1,o.duration) && !preview;
     if (reset || !visible || (newTrack && expired)) {
         entered=now; previous={}; changed=-100; reset=false; changingTrack=false;
     } else if (signature!=current.signature) {
@@ -209,9 +327,8 @@ QImage Card::frame(const QJsonObject &input, const QImage &art, bool connected, 
     double entrance=o.animated ? qBound(0.0,(now-entered)/qMax(.1,o.duration),1.0) : 1;
     // Track crossfades should not replay the full slide/scale entrance.
     if (changingTrack) entrance=1;
-    double alpha=1;
-    if (o.briefly && !preview) alpha=1-smooth((now-entered-o.displaySeconds)/.5);
-    if (alpha<=0) return blank();
+    if (o.briefly && !preview && now-entered>=o.displaySeconds) return hide();
+    exitStarted=-1;
     lastDisplay=true;
     QImage card=paint(current,o,now-entered,entrance);
     double blend=o.animated ? smooth((now-changed)/.55) : 1;
@@ -223,13 +340,7 @@ QImage Card::frame(const QJsonObject &input, const QImage &art, bool connected, 
         composite.setCompositionMode(QPainter::CompositionMode_Plus); composite.setOpacity(blend); composite.drawImage(0,0,card); composite.end();
         card=old;
     }
-    QImage output=blank(); QPainter p(&output);
-    double ease=1-std::pow(1-entrance,4), back=1+1.7*std::pow(entrance-1,3)+.7*std::pow(entrance-1,2);
-    double scale=.94+.06*back;
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
-    p.setOpacity(alpha*smooth(entrance/.42));
-    p.translate(WIDTH/2.0,height/2.0+28*(1-ease)); p.scale(scale,scale); p.translate(-WIDTH/2.0,-height/2.0);
-    p.drawImage(0,0,card);
-    return output;
+    lastFrame=o.animated ? cinematic(card,o.carbon ? QColor("#ad39ff") : o.adaptive ? current.accent : o.accent,entrance,false) : card;
+    return lastFrame;
 }
 }

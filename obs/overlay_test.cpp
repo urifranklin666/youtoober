@@ -23,6 +23,7 @@ int main(int argc,char **argv) {
     check(overlay::artworkAccent(gray,Qt::green)==Qt::green,"Neutral artwork must use fallback accent");
     check(overlay::timeLabel(87)=="1:27" && overlay::timeLabel(3661)=="1:01:01" && overlay::timeLabel(-1)=="0:00","Timestamp formatting");
     overlay::Options options;
+    options.carbon=false;
     overlay::Card card;
     check(!visible(card.frame(song("one"),red,true,options,0)),"Entrance should begin transparent");
     auto settled=card.frame(song("one"),red,true,options,1);
@@ -35,10 +36,18 @@ int main(int argc,char **argv) {
     check(complete.pixelColor(100,100).blue()>complete.pixelColor(100,100).red(),"Crossfade should finish on new artwork");
     auto loading=song("three"); loading["status"]="Loading";
     check(visible(card.frame(loading,{},true,options,3)),"Loading gap should retain the current visual");
-    check(!visible(card.frame(loading,{},false,options,3.1)),"Disconnect must hide the overlay immediately");
+    check(visible(card.frame(loading,{},false,options,3.1)),"Disconnect must start an exit from the current image");
+    auto exiting=card.frame(loading,{},false,options,3.5);
+    check(visible(exiting) && exiting!=settled,"Exit must animate before becoming transparent");
+    check(!visible(card.frame(loading,{},false,options,4.1)),"Disconnect exit must finish transparent");
+    check(!visible(card.frame(loading,{},false,options,5)),"Disconnected overlay must stay hidden");
+    card.frame(song("two"),blue,true,options,6);
+    check(visible(card.frame(song("two"),blue,true,options,7)),"Playback must reappear after disconnect");
     overlay::Card briefly;
     options.briefly=true; options.displaySeconds=5;
     briefly.frame(song("one"),red,true,options,0);
+    briefly.frame(song("one"),red,true,options,1);
+    check(visible(briefly.frame(song("one"),red,true,options,5)),"Brief mode must start an animated exit");
     check(!visible(briefly.frame(song("one"),red,true,options,6)),"Brief mode must expire without reappearing");
     check(!visible(briefly.frame(song("one"),red,true,options,7)),"Periodic state updates must not reset brief mode");
     briefly.frame(song("two"),blue,true,options,8);
@@ -46,7 +55,8 @@ int main(int argc,char **argv) {
     briefly.preview(20);
     briefly.frame({}, {}, false,options,20);
     check(visible(briefly.frame({}, {}, false,options,21)),"Preview must work without playback or a service");
-    check(!visible(briefly.frame({}, {}, false,options,29)),"Preview must expire");
+    briefly.frame({}, {}, false,options,28);
+    check(!visible(briefly.frame({}, {}, false,options,29)),"Preview must expire after its exit");
     options.briefly=false; options.animated=false;
     overlay::Card titles;
     QString longTitle="A very long song title with multiple movements and a featured orchestra, extended live performance recorded at the midnight concert hall";
@@ -73,6 +83,17 @@ int main(int argc,char **argv) {
     auto moving=videoCard.frame(song("video"),red,true,options,3,nextFrame,"video");
     check(moving.pixelColor(50,100).blue()>200,"Ordinary video frames must not restart artwork crossfades");
     options.video=false;
+    options.animated=false;
+    overlay::Card immediate;
+    immediate.frame(song("one"),red,true,options,0);
+    check(!visible(immediate.frame({}, {},false,options,.1)),"Disabled animations must hide immediately");
+    options.carbon=true;
+    overlay::Card themed;
+    auto carbon=themed.frame(song("theme"),red,true,options,0);
+    check(visible(carbon) && carbon!=settled,"Carbon theme must render a distinct visual");
+    check(carbon==themed.frame(song("theme"),red,true,options,1),"Disabled animation must freeze decorative motion");
+    options.animated=true;
+    check(carbon!=themed.frame(song("theme"),red,true,options,2),"Enabled animation must animate the carbon theme");
     if (argc>1) {
         options.artwork=true; options.animated=true;
         // A code-drawn fixture exercises the real artwork crop, palette and framing.
@@ -86,9 +107,11 @@ int main(int argc,char **argv) {
         auto track=song("art","Midnight in Motion — A Live Session");
         preview.frame(track,cover,true,options,0);
         for (int i=0;i<=24;i++) preview.frame(track,cover,true,options,i/24.0).save(QString(argv[1])+QString("-%1.png").arg(i,2,10,QChar('0')));
-        preview.frame(track,cover,true,options,1.2).save(QString(argv[1])+".png");
-        preview.frame(song("next","Blue Hour / The Extended Midnight Orchestra Performance"),blue,true,options,2);
-        for (int i=0;i<=24;i++) preview.frame(song("next","Blue Hour / The Extended Midnight Orchestra Performance"),blue,true,options,2+i/24.0).save(QString(argv[1])+QString("-change-%1.png").arg(i,2,10,QChar('0')));
+        for (int i=0;i<=24;i++) preview.frame({}, {},false,options,1.1+i/24.0).save(QString(argv[1])+QString("-exit-%1.png").arg(i,2,10,QChar('0')));
+        preview.frame(track,cover,true,options,2.2);
+        preview.frame(track,cover,true,options,3.2).save(QString(argv[1])+".png");
+        preview.frame(song("next","Blue Hour / The Extended Midnight Orchestra Performance"),blue,true,options,4);
+        for (int i=0;i<=24;i++) preview.frame(song("next","Blue Hour / The Extended Midnight Orchestra Performance"),blue,true,options,4+i/24.0).save(QString(argv[1])+QString("-change-%1.png").arg(i,2,10,QChar('0')));
     }
     QTextStream(stdout)<<"Palette, crossfade, timestamps, title scrolling, loading, disconnect, timed display and preview: PASS\n";
 }

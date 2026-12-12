@@ -7,6 +7,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
@@ -40,7 +41,7 @@ int main(int argc,char **argv) {
     const int frameHeight = simulateVideo ? 398 : 520;
     int videoFrames=0;
     wl_display *display=nullptr;
-    if(argc>2) {
+    if(argc>2 || qEnvironmentVariable("XDG_SESSION_TYPE") == "wayland") {
         display=wl_display_connect(nullptr);
         if(!display) return 5;
         obs_set_nix_platform(OBS_NIX_PLATFORM_WAYLAND);
@@ -48,7 +49,14 @@ int main(int argc,char **argv) {
     }
     if(!obs_startup("en-US",nullptr,nullptr)) return 1;
     const bool offlinePreview = argc>3 && QString(argv[3])=="preview";
+    QTemporaryDir runtimeDir;
     QLocalServer server;
+    if (argc == 2) {
+        if (!runtimeDir.isValid()) return 14;
+        qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+        const auto socketPath = runtimeDir.filePath("ytmusic-cli-" + QString::number(getuid()) + ".sock");
+        if (!server.listen(socketPath)) return 14;
+    }
     if(argc>2) {
         if (!offlinePreview) {
         if(!server.listen(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+"/ytmusic-cli-"+QString::number(getuid())+".sock")) return 6;
@@ -137,6 +145,12 @@ int main(int argc,char **argv) {
     obs_source_dec_showing(source);
     obs_source_release(source);
     obs_data_release(settings);
+    if (argc == 2) {
+        auto *subscription = dock->findChild<QLocalSocket *>();
+        if (!subscription || subscription->state() != QLocalSocket::ConnectedState) return 15;
+        // Match OBS shutdown order with a live subscription.
+        obs_frontend_remove_dock("ytmusic-controls");
+    }
     obs_shutdown();
     if(display) wl_display_disconnect(display);
     puts("Native plugin source, properties, dock lifecycle: OK");

@@ -41,10 +41,10 @@ struct Shared {
 };
 static std::mutex guard;
 static Shared shared;
-static QWidget *dock = nullptr;
-static QLocalSocket *subscription = nullptr;
-static QTimer *timer = nullptr;
-static QTimer *videoTimer = nullptr;
+static QPointer<QWidget> dock;
+static QPointer<QLocalSocket> subscription;
+static QPointer<QTimer> timer;
+static QPointer<QTimer> videoTimer;
 static QLabel *videoLabel = nullptr;
 static std::atomic<double> videoDemand{-100};
 static QPointer<QLocalSocket> videoRequest;
@@ -205,6 +205,7 @@ static void update(void *data, obs_data_t *settings) {
     o.paused = obs_data_get_bool(settings,"paused");
     o.animated = obs_data_get_bool(settings,"animated");
     o.adaptive = obs_data_get_bool(settings,"adaptive");
+    o.carbon = obs_data_get_bool(settings,"carbon");
     o.briefly = QString::fromUtf8(obs_data_get_string(settings,"display_mode")) == "brief";
     o.duration = qBound(300,int(obs_data_get_int(settings,"entrance_ms")),1500)/1000.0;
     o.displaySeconds = qBound(5,int(obs_data_get_int(settings,"display_seconds")),60);
@@ -221,6 +222,7 @@ static void defaults(obs_data_t *settings) {
     obs_data_set_default_bool(settings,"animated",true);
     obs_data_set_default_int(settings,"entrance_ms",850);
     obs_data_set_default_bool(settings,"adaptive",true);
+    obs_data_set_default_bool(settings,"carbon",true);
     obs_data_set_default_bool(settings,"timestamps",true);
     obs_data_set_default_string(settings,"display_mode","always");
     obs_data_set_default_int(settings,"display_seconds",12);
@@ -228,7 +230,8 @@ static void defaults(obs_data_t *settings) {
 static obs_properties_t *properties(void *sourceData) {
     auto *props = obs_properties_create();
     obs_properties_add_text(props,"font","Font family",OBS_TEXT_DEFAULT);
-    obs_properties_add_color(props,"accent","Accent color");
+    obs_properties_add_bool(props,"carbon","Carbon Inferno — red / purple neon theme");
+    obs_properties_add_color(props,"accent","Accent color (classic theme)");
     obs_properties_add_int_slider(props,"opacity","Background opacity",0,100,1);
     auto *visualMode = obs_properties_add_list(props,"visual_mode","Visual mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
     obs_property_list_add_string(visualMode,"Album artwork","artwork");
@@ -236,7 +239,7 @@ static obs_properties_t *properties(void *sourceData) {
     obs_properties_add_bool(props,"artwork","Show artwork / video tile");
     obs_properties_add_bool(props,"progress","Show progress");
     obs_properties_add_bool(props,"paused","Keep visible while paused");
-    obs_properties_add_bool(props,"animated","Animate entrance and track crossfades");
+    obs_properties_add_bool(props,"animated","Animate cinematic entrance, exit and track crossfades");
     obs_properties_add_int_slider(props,"entrance_ms","Entrance duration (ms)",300,1500,50);
     obs_properties_add_bool(props,"adaptive","Match accent and glow to album artwork");
     obs_properties_add_bool(props,"timestamps","Show elapsed and remaining time");
@@ -359,12 +362,18 @@ bool obs_module_load(void) {
             }
         });
     }
-    if (!obs_frontend_add_dock_by_id("ytmusic-controls","YouTube Music",dock)) {
+    if (!obs_frontend_add_dock_by_id("ytmusic-controls","YouTube Music",dock.data())) {
         delete dock; dock = nullptr; return false;
     }
     subscription = new QLocalSocket(dock);
     QObject::connect(subscription,&QLocalSocket::connected,dock,[](){subscription->write("{\"version\":1,\"id\":1,\"method\":\"subscribe\"}\n"); lastUpdate.restart();});
-    QObject::connect(subscription,&QLocalSocket::disconnected,dock,[](){ setDisconnected(); artPath.clear(); statusLabel->setText("Disconnected — reconnecting…"); });
+    // OBS can destroy the dock before unloading the module. The label can
+    // disappear before the socket emits disconnected from its destructor.
+    QObject::connect(subscription,&QLocalSocket::disconnected,statusLabel,[label = statusLabel](){
+        setDisconnected();
+        artPath.clear();
+        label->setText("Disconnected — reconnecting…");
+    });
     QObject::connect(subscription,&QLocalSocket::readyRead,dock,[](){
         while (subscription->canReadLine()) {
             auto message = QJsonDocument::fromJson(subscription->readLine()).object();
@@ -391,9 +400,13 @@ void obs_module_unload(void) {
     stopping = true;
     if (timer) timer->stop();
     if (videoTimer) videoTimer->stop();
-    if (subscription) { subscription->disconnect(); subscription->abort(); }
+    if (subscription) {
+        subscription->disconnect();
+        subscription->abort();
+    }
     setDisconnected();
     if (dock) obs_frontend_remove_dock("ytmusic-controls");
     dock = nullptr; subscription = nullptr; timer = nullptr; videoTimer = nullptr; videoLabel = nullptr;
+    artPath.clear();
     videoRequest.clear(); videoDemand.store(-100);
 }

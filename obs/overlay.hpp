@@ -20,6 +20,7 @@ struct Options {
     bool paused = false;
     bool animated = true;
     bool adaptive = true;
+    bool carbon = true;
     bool briefly = false;
     double duration = .85;
     double displaySeconds = 12;
@@ -49,6 +50,8 @@ private:
     bool lastDisplay = false;
     bool reset = true;
     bool changingTrack = false;
+    QImage lastFrame;
+    double exitStarted = -1;
     double entered = 0;
     double changed = -100;
     double lastReady = -100;

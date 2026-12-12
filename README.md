@@ -106,12 +106,14 @@ The native source is **360 × 520**, with a large square artwork tile above two 
 
 Source properties include:
 
+- **Carbon Inferno**: red/purple neon rails, woven black carbon, animated circuit lights, and decorative signal bars. Enabled by default. Disable it to restore the classic artwork-adaptive palette. The animation switch freezes decorative motion as well as transitions.
+
 - **Match accent and glow to album artwork**: chooses a readable color from the cover, with your manual accent as the fallback for missing or grayscale artwork.
-- **Display mode**: always visible while playing (default), or briefly on song changes. Brief mode defaults to 12 seconds and fades out; the duration is adjustable from 5–60 seconds.
+- **Display mode**: always visible while playing (default), or briefly on song changes. Brief mode defaults to 12 seconds and plays the cinematic exit; the duration is adjustable from 5–60 seconds.
 - **Replay entrance / preview**: replays the entrance using the current track, or shows an eight-second sample if no player is connected. It never starts playback, changes the queue, or contacts YouTube.
 - Font, manual accent, background opacity, artwork visibility, progress, timestamps, pause visibility, animation enable/disable, and entrance duration.
 
-First appearance uses the slide/fade/scale entrance; song changes crossfade the artwork, text, and matching colors over 550 ms. The tile has rounded framing, a soft shadow, and a faint highlight. Titles wrap to two lines and scroll slowly, with reading pauses, only when the full title needs more space. Short titles stay still. Timestamps include hours when needed; unknown durations show an em dash for remaining time.
+First appearance assembles the card from 24 staggered, rotating strips with a travelling diagonal gleam and 32 accent-colored sparks. Stops, pauses (unless pause visibility is enabled), disconnections, and timed hiding reverse the effect into a cascading breakup. The entrance-duration slider controls both entrance and exit; disabling animation makes visibility changes immediate. Song changes crossfade the artwork, text, and matching colors over 550 ms. The tile has rounded framing, a soft shadow, and a faint highlight. Titles wrap to two lines and scroll slowly, with reading pauses, only when the full title needs more space. Short titles stay still. Timestamps include hours when needed; unknown durations show an em dash for remaining time.
 
 The overlay retains the previous visual briefly during song loading so the next song can crossfade smoothly. Stops, errors, and disconnections hide it. No Browser Source or web server is involved.
 
@@ -131,7 +133,7 @@ The dock has **Start player**, previous/pause/resume/next/stop, seeking, volume,
 
 Audio uses normal OBS desktop or application capture. The plugin does not capture or duplicate audio. Add/select the appropriate audio capture source in your scene and check the mixer before recording. Closing OBS or switching scenes leaves playback running.
 
-Local previews: `build/overlay-polished.webp` (entrance), `build/overlay-crossfade.webp` (song change), and `build/overlay-polished-on-dark.png` (layout). These raw generated files are not committed; the curated screenshots above are stored in `docs/screenshots/`.
+Local previews: `build/overlay-cinematic.webp` (entrance), `build/overlay-cinematic-exit.webp` (exit), `build/overlay-crossfade.webp` (song change), and `build/overlay-polished-on-dark.png` (layout). These raw generated files are not committed; the curated screenshots above are stored in `docs/screenshots/`.
 
 ## Installation from a checkout
 
